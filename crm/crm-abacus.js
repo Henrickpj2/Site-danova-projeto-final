@@ -7,6 +7,8 @@
   var C = window.DANOVA_CRM || {};
   var BASE = (C.url || "https://oeylfwasqvbnybzrwtgf.supabase.co") + "/functions/v1/agente-abacus";
   var SPEC = "https://danova-ai.com/api/abacus-openapi.json";
+  var MCP = (C.url || "https://oeylfwasqvbnybzrwtgf.supabase.co") + "/functions/v1/danova-mcp";
+  function mcpJson(chave) { return JSON.stringify({ mcpServers: { danova: { url: MCP, headers: { "x-api-key": chave || "COLE_AQUI_A_CHAVE_dnv_..." } } } }, null, 2); }
   var ACAO = { buscar_imoveis: "Buscou imóveis", listar_planos: "Consultou planos", buscar_lead: "Procurou cliente", registrar_lead: "Cadastrou cliente", registrar_conversa: "Salvou conversa", enviar_email: "Preparou e-mail", pedir_humano: "Chamou consultor", chave_gerada: "Chave gerada", chave_revogada: "Chave desativada" };
   var CANAL = { whatsapp: "WhatsApp", chat_site: "Chat do site", email: "E-mail", outro: "—" };
   var st = { chave: null, editando: null };
@@ -31,12 +33,12 @@
       '<div class="ab-acts"><button class="btn ' + (s.existe ? "ghost" : "primary") + '" data-gerar>' + (s.existe ? "Gerar nova chave" : "Gerar chave") + "</button>" + (s.existe ? '<button class="btn ghost an-perigo" data-revogar>Desativar chave</button>' : "") + "</div></div>";
 
     var cfgHtml = '<div class="card ab-card"><h3>2 · Configurar na Abacus</h3><ol class="ab-passos">' +
-      '<li>No agente da Abacus, adicione as ferramentas por <b>OpenAPI / API personalizada</b> usando este arquivo: <span class="ab-cp"><code>' + SPEC + '</code><button class="btn ghost small" data-cp="' + SPEC + '">Copiar</button></span></li>' +
-      '<li>Endereço base (se pedir): <span class="ab-cp"><code>' + BASE + '</code><button class="btn ghost small" data-cp="' + BASE + '">Copiar</button></span></li>' +
-      '<li>Autenticação: <b>API Key</b> no cabeçalho <code>x-api-key</code> → cole a chave do passo 1.</li>' +
+      '<li>Na Abacus: <b>Settings → Connectors → MCP Server</b> → <b>Adicionar servidor MCP personalizado</b> → aba <b>Configuração JSON</b>, e cole (trocando pela sua chave do passo 1): <pre class="ab-json">' + A.esc(mcpJson(st.chave)) + '</pre><button class="btn ghost small" data-cp-json>Copiar JSON</button></li>' +
+      '<li>Use a aba <b>Configuração JSON</b>: a aba “URL do servidor” não envia a chave. Endereço do servidor, para referência: <span class="ab-cp"><code>' + MCP + '</code><button class="btn ghost small" data-cp="' + MCP + '">Copiar</button></span></li>' +
+      '<li>Ative o servidor no agente: devem aparecer 7 ferramentas (buscar_imoveis, listar_planos, buscar_lead, registrar_lead, registrar_conversa, enviar_email, pedir_humano).</li>' +
       '<li>Cole as instruções do agente (botão abaixo) no campo de prompt/instruções do agente.</li>' +
       '<li>Ligue os canais na Abacus: <b>WhatsApp</b>, <b>chat do site</b> (a Abacus gera um código; me mande que eu coloco no site) e <b>e-mail</b>.</li></ol>' +
-      '<div class="ab-acts"><button class="btn ghost" data-prompt>Copiar instruções do agente</button><a class="btn ghost" href="' + SPEC + '" target="_blank" rel="noopener">Ver ferramentas (OpenAPI)</a></div></div>';
+      '<div class="ab-acts"><button class="btn ghost" data-prompt>Copiar instruções do agente</button><a class="btn ghost" href="' + SPEC + '" target="_blank" rel="noopener">Alternativa: OpenAPI</a></div></div>';
 
     var linhasPlanos = planos.length ? '<div class="table-wrap"><table><thead><tr><th>Plano / serviço</th><th>Preço</th><th>Para quem</th><th>Situação</th><th></th></tr></thead><tbody>' + planos.map(function (p) {
       return "<tr><td><b>" + A.esc(p.nome) + "</b>" + (p.descricao ? "<small>" + A.esc(p.descricao) + "</small>" : "") + "</td><td>" + moeda(p.preco, p.moeda) + (p.preco != null && p.periodicidade !== "único" ? " / " + A.esc(p.periodicidade) : "") + "</td><td>" + A.esc(p.publico || "—") + '</td><td><span class="pill ' + (p.ativo ? "an-p-ok" : "an-p-esp") + '">' + (p.ativo ? "Visível ao agente" : "Oculto") + '</span></td><td class="ab-tr-acts"><button class="btn ghost small" data-editar="' + p.id + '">Editar</button><button class="btn ghost small an-perigo" data-apagar="' + p.id + '">Excluir</button></td></tr>';
@@ -64,6 +66,7 @@
 
     // eventos
     var cp = el.querySelector("[data-cp-chave]"); if (cp) cp.addEventListener("click", function () { copiar(A, st.chave, "Chave copiada. Cole na Abacus."); });
+    var cj = el.querySelector("[data-cp-json]"); if (cj) cj.addEventListener("click", function () { copiar(A, mcpJson(st.chave), st.chave ? "JSON copiado com a chave. Cole na Abacus." : "JSON copiado. Troque COLE_AQUI_A_CHAVE pela sua chave."); });
     el.querySelectorAll("[data-cp]").forEach(function (b) { b.addEventListener("click", function () { copiar(A, b.dataset.cp); }); });
     el.querySelector("[data-gerar]").addEventListener("click", async function () {
       if (s.existe && !window.confirm("Gerar uma nova chave? A chave atual para de funcionar na hora e você vai precisar colar a nova na Abacus.")) return;
