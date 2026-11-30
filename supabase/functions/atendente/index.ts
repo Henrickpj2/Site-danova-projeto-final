@@ -30,9 +30,9 @@ function linkWhatsApp(texto: string) {
   return "https://wa.me/" + WHATSAPP + "?text=" + encodeURIComponent(texto.slice(0, 1200));
 }
 const TXT = {
-  pt: { offline: "Nosso atendente virtual está indisponível no momento. Fale agora com a equipe da Danielle pelo WhatsApp — respondemos rapidinho.", limite: "Para continuar, vamos seguir pelo WhatsApp com a equipe da Danielle, que já recebe o histórico da nossa conversa.", ola: "Olá, Danielle! Vim pelo chat do site danova-ai.com." },
-  en: { offline: "Our virtual assistant is unavailable right now. Please talk to Danielle's team on WhatsApp — we reply quickly.", limite: "To continue, let's move to WhatsApp with Danielle's team.", ola: "Hi Danielle! I came from the danova-ai.com chat." },
-  es: { offline: "Nuestro asistente virtual no está disponible en este momento. Habla ahora con el equipo de Danielle por WhatsApp.", limite: "Para continuar, sigamos por WhatsApp con el equipo de Danielle.", ola: "¡Hola, Danielle! Vengo del chat de danova-ai.com." },
+  pt: { offline: "Nosso atendente virtual está indisponível no momento. Fale agora com a equipe DANOVA-AI pelo WhatsApp — respondemos rapidinho.", limite: "Para continuar, vamos seguir pelo WhatsApp com a equipe DANOVA-AI, que já recebe o histórico da nossa conversa.", ola: "Olá, equipe DANOVA-AI! Vim pelo chat do site danova-ai.com." },
+  en: { offline: "Our virtual assistant is unavailable right now. Please talk to the DANOVA-AI team on WhatsApp — we reply quickly.", limite: "To continue, let's move to WhatsApp with the DANOVA-AI team.", ola: "Hi, DANOVA-AI team! I came from the danova-ai.com chat." },
+  es: { offline: "Nuestro asistente virtual no está disponible en este momento. Habla ahora con el equipo DANOVA-AI por WhatsApp.", limite: "Para continuar, sigamos por WhatsApp con el equipo DANOVA-AI.", ola: "¡Hola, equipo DANOVA-AI! Vengo del chat de danova-ai.com." },
 };
 type Idioma = keyof typeof TXT;
 
@@ -60,7 +60,7 @@ const FERRAMENTAS = [
   },
   {
     name: "transferir_para_humano",
-    description: "Encaminha o cliente para a equipe da Danielle no WhatsApp com um resumo. Use quando o cliente pedir uma pessoa, tiver alta intenção ou o assunto exigir a Danielle.",
+    description: "Encaminha o cliente para a equipe DANOVA-AI no WhatsApp com um resumo. Use quando o cliente pedir uma pessoa, tiver alta intenção ou o assunto exigir a Danielle.",
     input_schema: {
       type: "object",
       properties: {
@@ -240,5 +240,5 @@ async function registrarLead(db: any, c: Record<string, any>, i: Record<string, 
     dados: { prazo: limpo(i.prazo, 120), orcamento: upd.orcamento ?? null, objetivo: upd.objetivo ?? null },
   });
   await db.from("lead_eventos").insert({ lead_id: leadId, tipo: "nota", texto: "Agente de IA (chat do site): " + (resumo ?? "dados atualizados") });
-  return "Lead registrado no CRM. Confirme ao cliente que a equipe da Danielle vai entrar em contato, sem prometer prazo exato.";
+  return "Lead registrado no CRM. Confirme ao cliente que a equipe DANOVA-AI vai entrar em contato, sem prometer prazo exato.";
 }
