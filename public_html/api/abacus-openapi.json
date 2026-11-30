@@ -1,0 +1,529 @@
+{
+ "openapi": "3.0.3",
+ "info": {
+  "title": "DANOVA — ferramentas do agente",
+  "version": "1.0.0",
+  "description": "Ferramentas para o agente de atendimento da DANOVA (Abacus). Autenticação: cabeçalho x-api-key com a chave gerada no CRM (menu Agente Abacus). E-mails nunca são enviados direto: viram rascunho para aprovação da equipe."
+ },
+ "servers": [
+  {
+   "url": "https://oeylfwasqvbnybzrwtgf.supabase.co/functions/v1/agente-abacus"
+  }
+ ],
+ "components": {
+  "securitySchemes": {
+   "chave": {
+    "type": "apiKey",
+    "in": "header",
+    "name": "x-api-key"
+   }
+  }
+ },
+ "security": [
+  {
+   "chave": []
+  }
+ ],
+ "paths": {
+  "/buscar_imoveis": {
+   "post": {
+    "operationId": "buscar_imoveis",
+    "summary": "Buscar imóveis e preços",
+    "description": "Lista empreendimentos ativos da DANOVA com preço 'a partir de' (USD), entrega, condições e link. Use antes de falar qualquer preço de imóvel.",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "texto": {
+          "type": "string",
+          "description": "Nome, bairro ou palavra-chave (ex.: Brickell, Nobu)"
+         },
+         "cidade": {
+          "type": "string"
+         },
+         "regiao": {
+          "type": "string"
+         },
+         "preco_max": {
+          "type": "number",
+          "description": "Preço máximo em USD"
+         },
+         "preco_min": {
+          "type": "number"
+         },
+         "limite": {
+          "type": "integer",
+          "description": "1 a 20"
+         },
+         "canal": {
+          "type": "string",
+          "enum": [
+           "whatsapp",
+           "chat_site",
+           "email",
+           "outro"
+          ],
+          "description": "Canal da conversa atual"
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Dados inválidos"
+     },
+     "401": {
+      "description": "Chave inválida"
+     },
+     "429": {
+      "description": "Limite de chamadas"
+     }
+    }
+   }
+  },
+  "/listar_planos": {
+   "post": {
+    "operationId": "listar_planos",
+    "summary": "Listar planos e serviços da DANOVA",
+    "description": "Planos/serviços da DANOVA com preço, moeda e periodicidade. Use antes de informar preço de serviço.",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "canal": {
+          "type": "string",
+          "enum": [
+           "whatsapp",
+           "chat_site",
+           "email",
+           "outro"
+          ],
+          "description": "Canal da conversa atual"
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Dados inválidos"
+     },
+     "401": {
+      "description": "Chave inválida"
+     },
+     "429": {
+      "description": "Limite de chamadas"
+     }
+    }
+   }
+  },
+  "/buscar_lead": {
+   "post": {
+    "operationId": "buscar_lead",
+    "summary": "Buscar o cliente da conversa",
+    "description": "Verifica se o cliente da conversa atual já está no CRM (por e-mail ou telefone). Só consulte o próprio contato da conversa.",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "lead_id": {
+          "type": "string",
+          "description": "ID do lead (se já souber)"
+         },
+         "email": {
+          "type": "string",
+          "description": "E-mail do cliente da conversa atual"
+         },
+         "telefone": {
+          "type": "string",
+          "description": "Telefone/WhatsApp do cliente da conversa atual, com DDI"
+         },
+         "canal": {
+          "type": "string",
+          "enum": [
+           "whatsapp",
+           "chat_site",
+           "email",
+           "outro"
+          ],
+          "description": "Canal da conversa atual"
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Dados inválidos"
+     },
+     "401": {
+      "description": "Chave inválida"
+     },
+     "429": {
+      "description": "Limite de chamadas"
+     }
+    }
+   }
+  },
+  "/registrar_lead": {
+   "post": {
+    "operationId": "registrar_lead",
+    "summary": "Cadastrar ou atualizar o cliente",
+    "description": "Cadastra o cliente no CRM (ou reconhece se já existe) e registra o interesse. Precisa de e-mail ou telefone.",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "lead_id": {
+          "type": "string",
+          "description": "ID do lead (se já souber)"
+         },
+         "email": {
+          "type": "string",
+          "description": "E-mail do cliente da conversa atual"
+         },
+         "telefone": {
+          "type": "string",
+          "description": "Telefone/WhatsApp do cliente da conversa atual, com DDI"
+         },
+         "nome": {
+          "type": "string"
+         },
+         "interesse": {
+          "type": "string",
+          "description": "Imóvel/serviço de interesse"
+         },
+         "orcamento": {
+          "type": "string"
+         },
+         "objetivo": {
+          "type": "string",
+          "description": "morar, investir, renda…"
+         },
+         "mensagem": {
+          "type": "string"
+         },
+         "idioma": {
+          "type": "string",
+          "description": "pt, en, es"
+         },
+         "pais": {
+          "type": "string"
+         },
+         "canal": {
+          "type": "string",
+          "enum": [
+           "whatsapp",
+           "chat_site",
+           "email",
+           "outro"
+          ],
+          "description": "Canal da conversa atual"
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Dados inválidos"
+     },
+     "401": {
+      "description": "Chave inválida"
+     },
+     "429": {
+      "description": "Limite de chamadas"
+     }
+    }
+   }
+  },
+  "/registrar_conversa": {
+   "post": {
+    "operationId": "registrar_conversa",
+    "summary": "Salvar resumo da conversa",
+    "description": "Salva no histórico do lead um resumo e as últimas mensagens. Chame ao final de cada atendimento.",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "lead_id": {
+          "type": "string",
+          "description": "ID do lead (se já souber)"
+         },
+         "email": {
+          "type": "string",
+          "description": "E-mail do cliente da conversa atual"
+         },
+         "telefone": {
+          "type": "string",
+          "description": "Telefone/WhatsApp do cliente da conversa atual, com DDI"
+         },
+         "resumo": {
+          "type": "string"
+         },
+         "mensagens": {
+          "type": "array",
+          "items": {
+           "type": "object",
+           "properties": {
+            "papel": {
+             "type": "string",
+             "enum": [
+              "cliente",
+              "agente"
+             ]
+            },
+            "texto": {
+             "type": "string"
+            }
+           }
+          }
+         },
+         "canal": {
+          "type": "string",
+          "enum": [
+           "whatsapp",
+           "chat_site",
+           "email",
+           "outro"
+          ],
+          "description": "Canal da conversa atual"
+         }
+        },
+        "required": [
+         "resumo"
+        ]
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Dados inválidos"
+     },
+     "401": {
+      "description": "Chave inválida"
+     },
+     "429": {
+      "description": "Limite de chamadas"
+     }
+    }
+   }
+  },
+  "/enviar_email": {
+   "post": {
+    "operationId": "enviar_email",
+    "summary": "Preparar e-mail para o cliente",
+    "description": "Cria o e-mail (com preços, opções etc.) como RASCUNHO na Central de E-mails; a equipe aprova e ele sai por danova-ai@danova-ai.com. Diga ao cliente que o e-mail será enviado em instantes.",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "lead_id": {
+          "type": "string",
+          "description": "ID do lead (se já souber)"
+         },
+         "email": {
+          "type": "string",
+          "description": "E-mail do cliente da conversa atual"
+         },
+         "telefone": {
+          "type": "string",
+          "description": "Telefone/WhatsApp do cliente da conversa atual, com DDI"
+         },
+         "nome": {
+          "type": "string"
+         },
+         "assunto": {
+          "type": "string"
+         },
+         "texto": {
+          "type": "string",
+          "description": "Corpo do e-mail em texto simples"
+         },
+         "motivo": {
+          "type": "string",
+          "description": "Por que este e-mail (para quem aprova)"
+         },
+         "canal": {
+          "type": "string",
+          "enum": [
+           "whatsapp",
+           "chat_site",
+           "email",
+           "outro"
+          ],
+          "description": "Canal da conversa atual"
+         }
+        },
+        "required": [
+         "assunto",
+         "texto"
+        ]
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Dados inválidos"
+     },
+     "401": {
+      "description": "Chave inválida"
+     },
+     "429": {
+      "description": "Limite de chamadas"
+     }
+    }
+   }
+  },
+  "/pedir_humano": {
+   "post": {
+    "operationId": "pedir_humano",
+    "summary": "Chamar um consultor",
+    "description": "Marca o lead como quente e pede retorno de um consultor (visita, negociação, dúvida que você não sabe responder).",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "lead_id": {
+          "type": "string",
+          "description": "ID do lead (se já souber)"
+         },
+         "email": {
+          "type": "string",
+          "description": "E-mail do cliente da conversa atual"
+         },
+         "telefone": {
+          "type": "string",
+          "description": "Telefone/WhatsApp do cliente da conversa atual, com DDI"
+         },
+         "motivo": {
+          "type": "string"
+         },
+         "canal": {
+          "type": "string",
+          "enum": [
+           "whatsapp",
+           "chat_site",
+           "email",
+           "outro"
+          ],
+          "description": "Canal da conversa atual"
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Dados inválidos"
+     },
+     "401": {
+      "description": "Chave inválida"
+     },
+     "429": {
+      "description": "Limite de chamadas"
+     }
+    }
+   }
+  }
+ }
+}

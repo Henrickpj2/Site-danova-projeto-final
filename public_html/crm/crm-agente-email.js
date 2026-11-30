@@ -3,7 +3,7 @@
 (function () {
   "use strict";
   var D = window.DanovaCRM = window.DanovaCRM || {}; D.modulos = D.modulos || [];
-  var ORIGEM = { ia_followup: ["Follow-up", "ag-o1"], ia_boasvindas: ["Boas-vindas", "ag-o2"], ia_data: ["Data marcada", "ag-o3"], campanha: ["Campanha", "ag-o4"], agendado: ["Agendado à mão", "ag-o5"] };
+  var ORIGEM = { ia_followup: ["Follow-up", "ag-o1"], ia_boasvindas: ["Boas-vindas", "ag-o2"], ia_data: ["Data marcada", "ag-o3"], campanha: ["Campanha", "ag-o4"], agendado: ["Agendado à mão", "ag-o5"], abacus: ["Agente Abacus", "ag-o3"] };
   var ERR = { ia_nao_configurada: "A IA não está configurada no servidor (ANTHROPIC_API_KEY).", sem_acesso: "Sem permissão para esta ação.", conteudo_vazio: "Preencha assunto e texto.", data_invalida: "Data ou horário inválido.", sem_leads: "Nenhum lead com e-mail válido nesse filtro.", dados_invalidos: "Preencha o nome e a data da campanha.", nao_autenticado: "Sua sessão expirou. Entre de novo." };
   var st = { aba: "aprovar", lista: [], regras: [], modelos: [] };
 
