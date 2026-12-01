@@ -14,6 +14,8 @@ declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void } | undefined;
 const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Methods": "GET, POST, OPTIONS", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-token-interno, x-mi-acao" };
 const json = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { ...cors, "Content-Type": "application/json" } });
 const env = (k: string) => Deno.env.get(k) || "";
+// Versão Basic = somente leitura. Escrita na Meta (pausar/ativar/orçamento) só com a secret MI_GESTAO_ATIVA=true.
+const GESTAO = () => env("MI_GESTAO_ATIVA") === "true";
 const VER = () => env("META_GRAPH_API_VERSION") || env("META_GRAPH_VERSION") || "v23.0";
 const BASE = () => env("SUPABASE_URL");
 const REDIRECT = () => env("META_REDIRECT_URI") || BASE() + "/functions/v1/meta-oauth-callback";
@@ -286,7 +288,7 @@ Deno.serve(async (req) => {
         const estado = Array.from(crypto.getRandomValues(new Uint8Array(24))).map((b) => b.toString(16).padStart(2, "0")).join("");
         await db.from("oauth_estados").delete().lt("criado_em", new Date(Date.now() - 3600e3).toISOString());
         await db.from("oauth_estados").insert({ estado, usuario: q.id, provedor: "meta-mi", dados: { conta_id: q.admin ? (corpo.conta_id || null) : q.cliente } });
-        const escopos = q.admin && corpo.gerenciar ? ESC_GESTAO : ESC_LEITURA;
+        const escopos = q.admin && corpo.gerenciar && GESTAO() ? ESC_GESTAO : ESC_LEITURA;
         return json({ url: `https://www.facebook.com/${VER()}/dialog/oauth?client_id=${env("META_APP_ID")}&redirect_uri=${encodeURIComponent(REDIRECT())}&state=${estado}&response_type=code&scope=${escopos.join(",")}&auth_type=rerequest` });
       }
       case "list_accounts": {
@@ -345,6 +347,7 @@ Deno.serve(async (req) => {
         const tipo = String(corpo.tipo || "campaign"), id = String(corpo.id || ""), op = String(corpo.operacao || "");
         const tabela = tipo === "campaign" ? "meta_campaigns" : tipo === "adset" ? "meta_adsets" : tipo === "ad" ? "meta_ads" : "";
         if (!tabela || !/^\d+$/.test(id) || !["ativar", "pausar", "orcamento", "status"].includes(op)) return json({ erro: "parametros_invalidos" }, 400);
+        if (op !== "status" && !GESTAO()) return json({ erro: "gestao_desativada", detalhe: "Versão somente leitura: alterações em campanhas estão desativadas." }, 403);
         const { data: obj } = await db.from(tabela).select("*").eq("id", id).maybeSingle();
         if (!obj) return json({ erro: "objeto_nao_encontrado" }, 404);
         const { data: acc } = await db.from("meta_ad_accounts").select("id, conta_id, connection_id").eq("id", obj.ad_account_id).maybeSingle();
@@ -400,7 +403,7 @@ Deno.serve(async (req) => {
       }
       case "config": {
         if (!q.admin) return json({ erro: "sem_acesso" }, 403);
-        return json({ app_id: env("META_APP_ID") || null, app_secret: !!env("META_APP_SECRET"), chave_cripto: env("META_TOKEN_ENCRYPTION_KEY").length >= 32, versao: VER(), redirect: REDIRECT() });
+        return json({ app_id: env("META_APP_ID") || null, app_secret: !!env("META_APP_SECRET"), chave_cripto: env("META_TOKEN_ENCRYPTION_KEY").length >= 32, versao: VER(), redirect: REDIRECT(), gestao_ativa: GESTAO() });
       }
     }
     return json({ erro: "acao_invalida" }, 400);

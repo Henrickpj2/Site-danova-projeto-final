@@ -1,3 +1,11 @@
 node_modules/
 .DS_Store
 *.log
+
+# segredos — nunca versionar
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+supabase/.temp/
