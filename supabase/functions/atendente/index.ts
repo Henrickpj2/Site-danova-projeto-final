@@ -1,6 +1,7 @@
 // danova AI — atendente virtual do site (público, sem login).
-// Segredos (Supabase → Edge Functions → Secrets): ANTHROPIC_API_KEY (obrigatório para a IA responder),
-// ATENDENTE_MODELO (opcional, padrão claude-sonnet-5-5).
+// Segredos (Supabase → Edge Functions → Secrets) — basta UM provedor de IA:
+//   ANTHROPIC_API_KEY (+ ATENDENTE_MODELO, padrão claude-sonnet-5-5), ou
+//   ABACUS_API_KEY — RouteLLM da Abacus, compatível com OpenAI (+ ABACUS_MODELO, padrão route-llm).
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 import { CONHECIMENTO, REGRAS, WHATSAPP } from "./conhecimento.ts";
 import { buscar, formatar } from "./rag.ts";
@@ -126,7 +127,8 @@ Deno.serve(async (req) => {
   await db.from("conversas").update({ total_mensagens: c.total_mensagens + 1, atualizado_em: new Date().toISOString() }).eq("id", c.id);
 
   const chave = Deno.env.get("ANTHROPIC_API_KEY");
-  if (!chave) {
+  const chaveAbacus = Deno.env.get("ABACUS_API_KEY");
+  if (!chave && !chaveAbacus) {
     const r = TXT[idioma].offline;
     await db.from("mensagens").insert({ conversa_id: c.id, papel: "sistema", texto: r });
     return json({ conversa_id: c.id, token: tokenNovo, resposta: r, acao: { tipo: "whatsapp", url: linkWhatsApp(TXT[idioma].ola + "\n\n" + mensagem) }, configurado: false });
@@ -159,41 +161,71 @@ Deno.serve(async (req) => {
   let leadRegistrado = !!c.lead_id;
   let resposta = "";
 
-  try {
-    for (let rodada = 0; rodada < 4; rodada++) {
-      const r = await fetch("https://api.anthropic.com/v1/messages", {
-        method: "POST",
-        headers: { "x-api-key": chave, "anthropic-version": "2023-06-01", "content-type": "application/json" },
-        body: JSON.stringify({ model: modelo, max_tokens: 700, system, tools: FERRAMENTAS, messages: msgs }),
-      });
-      if (!r.ok) throw new Error("anthropic " + r.status + " " + (await r.text()).slice(0, 300));
-      const out = await r.json();
-      const textos = (out.content ?? []).filter((b: any) => b.type === "text").map((b: any) => b.text).join("\n").trim();
-      const usos = (out.content ?? []).filter((b: any) => b.type === "tool_use");
-      if (textos) resposta = textos;
-      if (out.stop_reason !== "tool_use" || !usos.length) break;
-
-      msgs.push({ role: "assistant", content: out.content });
-      const resultados: any[] = [];
-      for (const u of usos) {
-        let conteudo = "ok";
-        try {
-          if (u.name === "registrar_lead") {
-            conteudo = await registrarLead(db, c, u.input, idioma);
-            leadRegistrado = true;
-          } else if (u.name === "transferir_para_humano") {
-            const texto = String(u.input.resumo_para_whatsapp || TXT[idioma].ola);
-            acao = { tipo: "whatsapp", url: linkWhatsApp(texto) };
-            await db.from("conversas").update({ status: "humano" }).eq("id", c.id);
-            if (c.lead_id) await db.from("lead_eventos").insert({ lead_id: c.lead_id, tipo: "nota", texto: "Agente de IA: cliente encaminhado ao WhatsApp — " + String(u.input.motivo || "") });
-            conteudo = "Botão de WhatsApp exibido ao cliente com o resumo. Diga a ele que pode tocar no botão para falar com a equipe.";
-          }
-        } catch (e) {
-          conteudo = "erro: " + (e as Error).message;
-        }
-        resultados.push({ type: "tool_result", tool_use_id: u.id, content: conteudo });
+  // executa uma ferramenta pedida pelo modelo (mesma lógica para os dois provedores)
+  async function executar(nome: string, input: Record<string, any>) {
+    try {
+      if (nome === "registrar_lead") {
+        const r = await registrarLead(db, c, input, idioma);
+        leadRegistrado = true;
+        return r;
       }
-      msgs.push({ role: "user", content: resultados });
+      if (nome === "transferir_para_humano") {
+        const texto = String(input.resumo_para_whatsapp || TXT[idioma].ola);
+        acao = { tipo: "whatsapp", url: linkWhatsApp(texto) };
+        await db.from("conversas").update({ status: "humano" }).eq("id", c.id);
+        if (c.lead_id) await db.from("lead_eventos").insert({ lead_id: c.lead_id, tipo: "nota", texto: "Agente de IA: cliente encaminhado ao WhatsApp — " + String(input.motivo || "") });
+        return "Botão de WhatsApp exibido ao cliente com o resumo. Diga a ele que pode tocar no botão para falar com a equipe.";
+      }
+      return "ferramenta desconhecida";
+    } catch (e) {
+      return "erro: " + (e as Error).message;
+    }
+  }
+
+  try {
+    if (chave) {
+      for (let rodada = 0; rodada < 4; rodada++) {
+        const r = await fetch("https://api.anthropic.com/v1/messages", {
+          method: "POST",
+          headers: { "x-api-key": chave, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+          body: JSON.stringify({ model: modelo, max_tokens: 700, system, tools: FERRAMENTAS, messages: msgs }),
+        });
+        if (!r.ok) throw new Error("anthropic " + r.status + " " + (await r.text()).slice(0, 300));
+        const out = await r.json();
+        const textos = (out.content ?? []).filter((b: any) => b.type === "text").map((b: any) => b.text).join("\n").trim();
+        const usos = (out.content ?? []).filter((b: any) => b.type === "tool_use");
+        if (textos) resposta = textos;
+        if (out.stop_reason !== "tool_use" || !usos.length) break;
+        msgs.push({ role: "assistant", content: out.content });
+        const resultados: any[] = [];
+        for (const u of usos) resultados.push({ type: "tool_result", tool_use_id: u.id, content: await executar(u.name, u.input || {}) });
+        msgs.push({ role: "user", content: resultados });
+      }
+    } else {
+      // Abacus RouteLLM (formato OpenAI chat completions, com chamadas de função)
+      const ferramentas = FERRAMENTAS.map((f) => ({ type: "function", function: { name: f.name, description: f.description, parameters: f.input_schema } }));
+      const conversa: any[] = [{ role: "system", content: system }, ...msgs.map((m) => ({ role: m.role, content: String(m.content) }))];
+      const modeloAbacus = Deno.env.get("ABACUS_MODELO") || "route-llm";
+      for (let rodada = 0; rodada < 4; rodada++) {
+        const r = await fetch("https://routellm.abacus.ai/v1/chat/completions", {
+          method: "POST",
+          headers: { authorization: "Bearer " + chaveAbacus, "content-type": "application/json" },
+          body: JSON.stringify({ model: modeloAbacus, max_tokens: 700, messages: conversa, tools: ferramentas, tool_choice: "auto", stream: false }),
+        });
+        if (!r.ok) throw new Error("abacus " + r.status + " " + (await r.text()).slice(0, 300));
+        const out = await r.json();
+        const msg = out.choices?.[0]?.message || {};
+        const texto = typeof msg.content === "string" ? msg.content.trim() : Array.isArray(msg.content) ? msg.content.map((p: any) => p?.text || "").join("\n").trim() : "";
+        if (texto) resposta = texto;
+        const chamadas = Array.isArray(msg.tool_calls) ? msg.tool_calls : [];
+        if (!chamadas.length) break;
+        conversa.push({ role: "assistant", content: msg.content ?? null, tool_calls: chamadas });
+        for (const t of chamadas) {
+          let args: Record<string, any> = {};
+          try { args = JSON.parse(t.function?.arguments || "{}"); } catch { args = {}; }
+          conversa.push({ role: "tool", tool_call_id: t.id, content: await executar(String(t.function?.name || ""), args) });
+        }
+      }
     }
   } catch (e) {
     console.error(e);
