@@ -12,8 +12,12 @@
     nao_autenticado: "Sua sessão expirou. Entre de novo.", sem_acesso: "Sem permissão para esta ação.", sem_conta_vinculada: "Seu login ainda não está ligado a uma empresa.",
     conexao_nao_encontrada: "Conexão não encontrada.", conta_nao_encontrada: "Conta não encontrada.", aguarde: "Atualizado há menos de 5 minutos.",
     sem_permissao_gestao: "A conexão não tem a permissão de gerenciar campanhas (ads_management). Reconecte com “gerenciar campanhas” — exige aprovação da Meta.",
-    confirmacao_obrigatoria: "Confirme a alteração.", nenhuma_conta: "Escolha pelo menos uma conta."
+    gestao_desativada: "Versão somente leitura: alterações em campanhas estão desativadas.", confirmacao_obrigatoria: "Confirme a alteração.", nenhuma_conta: "Escolha pelo menos uma conta."
   };
+  // Versão Basic: somente leitura. O gerenciamento (pausar/ativar/orçamento) só aparece se for ligado de propósito
+  // em crm-config.js (miGestaoAtiva: true) E no servidor (secret MI_GESTAO_ATIVA=true), depois da aprovação da Meta.
+  var GESTAO = !!(window.DANOVA_CRM && window.DANOVA_CRM.miGestaoAtiva === true);
+  var ia = { conta: "", dias: 14 };
   var STATUS = { ACTIVE: ["Ativa", "ok"], PAUSED: ["Pausada", "pa"], CAMPAIGN_PAUSED: ["Campanha pausada", "pa"], ADSET_PAUSED: ["Conjunto pausado", "pa"], ARCHIVED: ["Arquivada", "ar"], DELETED: ["Excluída", "ar"], IN_PROCESS: ["Em análise", "pa"], WITH_ISSUES: ["Com problemas", "er"], DISAPPROVED: ["Reprovado", "er"], PENDING_REVIEW: ["Em revisão", "pa"] };
 
   // ---------- utilidades ----------
@@ -38,8 +42,9 @@
   async function render(el, A) {
     var admin = A.isAdmin();
     var abas = admin
-      ? [["visao", "Visão geral"], ["clientes", "Clientes"], ["contas", "Contas Meta"], ["campanhas", "Campanhas"], ["conjuntos", "Conjuntos"], ["anuncios", "Anúncios"], ["relatorios", "Relatórios"], ["gestao", "Gerenciamento"], ["historico", "Histórico de alterações"], ["config", "Configurações"]]
-      : [["contas", "Minhas contas de anúncios"], ["visao", "Visão geral"], ["campanhas", "Campanhas"], ["relatorios", "Relatórios"]];
+      ? [["visao", "Visão geral"], ["ia", "Análises IA"], ["clientes", "Clientes"], ["contas", "Contas Meta"], ["campanhas", "Campanhas"], ["conjuntos", "Conjuntos"], ["anuncios", "Anúncios"], ["relatorios", "Relatórios"]].concat(GESTAO ? [["gestao", "Gerenciamento"]] : []).concat([["historico", "Histórico de alterações"], ["config", "Configurações"]])
+      : [["contas", "Minhas contas de anúncios"], ["visao", "Visão geral"], ["ia", "Análises IA"], ["campanhas", "Campanhas"], ["relatorios", "Relatórios"]];
+    if (st.aba === "gestao" && !GESTAO) st.aba = "visao";
     if (!st.aba) st.aba = admin ? "visao" : "contas";
     if (RETORNO && RETORNO.get("meta")) { st.aba = "contas"; }
     el.innerHTML = '<div class="mi"><header class="mi-topo"><div><small>DANOVA</small><h2>Marketing Intelligence</h2></div>' +
@@ -59,6 +64,7 @@
       else if (st.aba === "relatorios") await abaRelatorios(c, A, base);
       else if (st.aba === "gestao") await abaGestao(c, A, base, el);
       else if (st.aba === "historico") await abaHistorico(c, A);
+      else if (st.aba === "ia") await abaIA(c, A, el);
       else if (st.aba === "config") await abaConfig(c, A, base);
     } catch (x) { c.innerHTML = '<div class="card"><p class="note">Não foi possível carregar: ' + A.esc(x.message || x) + "</p></div>"; }
   }
@@ -282,6 +288,63 @@
       b.disabled = true;
       try { var r = await chamar(A, "meta-manage-campaign", corpo); if (op === "status") A.toast("Status na Meta: " + (r.atual.effective_status || r.atual.status) + (r.atual.daily_budget ? " · orçamento " + (r.atual.daily_budget / 100) : "")); else { A.toast("Alteração aplicada na Meta."); render(el, A); } }
       catch (x) { A.toast(x.message, true); } b.disabled = false;
+    }); });
+  }
+
+  // ---------- Análises IA (modo aprovação: nada é alterado na Meta) ----------
+  var CONF = { alta: ["Confiança alta", "ok"], media: ["Confiança média", "pa"], baixa: ["Confiança baixa", "ar"] };
+  var DEC = { aprovada: ["Aprovada", "ok"], rejeitada: ["Rejeitada", "er"], arquivada: ["Arquivada", "ar"] };
+  function dataBR(d) { return d ? String(d).slice(0, 10).split("-").reverse().join("/") : "—"; }
+  async function abaIA(c, A, el) {
+    var rc = await A.sb.from("contas_anuncio").select("conta_externa, nome, moeda, situacao, ultima_sync, ultimo_erro").eq("plataforma", "meta").eq("ativo", true).order("nome");
+    var contas = (rc.data || []).filter(function (x) { return x.conta_externa; });
+    if (!contas.length) { c.innerHTML = '<div class="card"><p class="note">Nenhuma conta de anúncios conectada ainda.</p></div>'; return; }
+    if (!ia.conta || !contas.some(function (x) { return x.conta_externa === ia.conta; })) ia.conta = contas[0].conta_externa;
+    var conta = contas.filter(function (x) { return x.conta_externa === ia.conta; })[0];
+    var r = await Promise.all([
+      A.sb.from("meta_insights").select("data").eq("conta_anuncio", ia.conta).order("data", { ascending: false }).limit(1),
+      A.sb.from("mi_recomendacoes").select("*").eq("conta_anuncio", ia.conta).neq("status", "substituida").order("criado_em", { ascending: false }).limit(60),
+    ]);
+    var ultimoDia = r[0].data && r[0].data[0] ? r[0].data[0].data : null, recs = r[1].data || [];
+    var pend = recs.filter(function (x) { return x.status === "pending_approval"; }), dec = recs.filter(function (x) { return x.status !== "pending_approval"; });
+    var falha = conta.situacao === "erro" ? (conta.ultimo_erro || "erro de acesso") : null;
+    var estado = falha ? '<span class="mi-st er">Falha de sincronização</span> ' + A.esc(falha)
+      : !ultimoDia ? '<span class="mi-st ar">Sem dados</span> a conta ainda não tem métricas'
+      : '<span class="mi-st ok">Dados reais</span> último dia com investimento: <b>' + dataBR(ultimoDia) + "</b>";
+    function card(x) {
+      var cf = CONF[x.confianca] || ["", ""], d = x.dados || {}, per = d.periodo ? dataBR(d.periodo[0]) + " a " + dataBR(d.periodo[1]) : "";
+      return '<article class="mi-rec"><header><b>' + A.esc(x.titulo) + '</b><span class="mi-st ' + cf[1] + '">' + cf[0] + "</span></header>" +
+        "<p><b>Diagnóstico:</b> " + A.esc(x.diagnostico) + "</p><p><b>Recomendação:</b> " + A.esc(x.recomendacao) + "</p>" +
+        (x.impacto_esperado ? "<p><b>Impacto esperado:</b> " + A.esc(x.impacto_esperado) + "</p>" : "") +
+        '<small>' + (per ? "Período analisado: " + per + " · " : "") + "Gerada em " + quando(x.criado_em) + " · origem: " + (x.origem === "ia" ? "IA" : "regras sobre os dados sincronizados") + "</small>" +
+        (x.status === "pending_approval"
+          ? '<div class="mi-rec-acts"><button class="btn primary small" data-dec="aprovada" data-id="' + x.id + '">Aprovar</button><button class="btn ghost small" data-dec="rejeitada" data-id="' + x.id + '">Rejeitar</button><button class="btn ghost small" data-dec="arquivada" data-id="' + x.id + '">Arquivar</button></div>'
+          : '<div class="mi-rec-dec"><span class="mi-st ' + (DEC[x.status] || ["", ""])[1] + '">' + (DEC[x.status] || [x.status])[0] + "</span> por " + A.esc(x.decidido_por_nome || "—") + " em " + quando(x.decidido_em) + (x.comentario ? " · “" + A.esc(x.comentario) + "”" : "") + "</div>") +
+        "</article>";
+    }
+    c.innerHTML = '<div class="card"><div class="mi-ia-top"><label>Conta<select data-ia-conta>' + contas.map(function (x) { return '<option value="' + x.conta_externa + '"' + (x.conta_externa === ia.conta ? " selected" : "") + ">" + A.esc(x.nome || "act_" + x.conta_externa) + "</option>"; }).join("") + "</select></label>" +
+      '<label>Período<select data-ia-dias>' + [7, 14, 30].map(function (d) { return '<option value="' + d + '"' + (d === ia.dias ? " selected" : "") + ">Últimos " + d + " dias (vs. " + d + " anteriores)</option>"; }).join("") + "</select></label>" +
+      '<button class="btn primary" data-ia-gerar' + (ultimoDia ? "" : " disabled") + ">Gerar análise</button></div>" +
+      '<p class="mi-ia-estado">' + estado + "</p>" +
+      '<p class="note">Moeda: ' + A.esc(conta.moeda || "da conta Meta") + " · Datas no fuso da conta de anúncios · Atribuição: padrão da Meta (7 dias após o clique / 1 dia após a visualização) · Última sincronização: " + quando(conta.ultima_sync) + ". Alcance não é somado entre dias/campanhas.</p>" +
+      '<p class="mi-aviso">Modo aprovação: as recomendações <b>não alteram nada na Meta</b>. Aprovar, rejeitar ou arquivar só registra a decisão, com seu nome e data.</p></div>' +
+      '<h3 class="mi-h3">Aguardando decisão (' + pend.length + ")</h3>" + (pend.length ? pend.map(card).join("") : '<p class="note">Nenhuma recomendação pendente. Clique em “Gerar análise”.</p>') +
+      (dec.length ? '<h3 class="mi-h3">Histórico de decisões</h3>' + dec.map(card).join("") : "");
+    c.querySelector("[data-ia-conta]").addEventListener("change", function (e) { ia.conta = e.target.value; render(el, A); });
+    c.querySelector("[data-ia-dias]").addEventListener("change", function (e) { ia.dias = Number(e.target.value); });
+    c.querySelector("[data-ia-gerar]").addEventListener("click", async function (e) {
+      e.target.disabled = true; e.target.textContent = "Analisando…";
+      var g = await A.sb.rpc("mi_gerar_diagnostico", { p_conta_anuncio: ia.conta, p_dias: ia.dias });
+      if (g.error) { A.toast(ERR[g.error.message] || g.error.message, true); return render(el, A); }
+      A.toast(g.data && g.data.ok ? (g.data.recomendacoes ? g.data.recomendacoes + " recomendação(ões) gerada(s)." : "Nenhum ponto de atenção encontrado no período.") : (g.data && g.data.mensagem) || "Sem dados.");
+      render(el, A);
+    });
+    c.querySelectorAll("[data-dec]").forEach(function (b) { b.addEventListener("click", async function () {
+      var com = window.prompt((b.dataset.dec === "aprovada" ? "Aprovar" : b.dataset.dec === "rejeitada" ? "Rejeitar" : "Arquivar") + " esta recomendação. Comentário (opcional):", "");
+      if (com === null) return;
+      var d = await A.sb.rpc("mi_decidir_recomendacao", { p_id: b.dataset.id, p_decisao: b.dataset.dec, p_comentario: com });
+      if (d.error) return A.toast(/ja_decidida/.test(d.error.message) ? "Essa recomendação já foi decidida." : /sem_acesso/.test(d.error.message) ? "Sem permissão." : d.error.message, true);
+      A.toast("Decisão registrada."); render(el, A);
     }); });
   }
 

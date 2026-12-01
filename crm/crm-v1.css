@@ -1050,3 +1050,14 @@ td .estm { border-bottom: 1px dotted #64748b; cursor: help; }
 td small{display:block;color:var(--muted,#6b7785);font-weight:400}
 .ab-link{border:0;background:none;color:var(--accent,#1877F2);cursor:pointer;padding:0;font:inherit;text-decoration:underline}
 .ab-json{background:#0f1f2b;color:#e6edf3;border-radius:10px;padding:10px 12px;font-size:12.5px;white-space:pre-wrap;word-break:break-all;margin:8px 0}
+.mi-ia-top{display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap}
+.mi-ia-top label{display:grid;gap:4px;font-size:13px;font-weight:600}
+.mi-ia-top select{min-width:220px;max-width:100%;padding:8px 10px;border:1px solid var(--line,#E2E6EA);border-radius:8px;font:inherit}
+.mi-ia-estado{margin:12px 0 4px}
+.mi-h3{margin:18px 0 8px;font-size:16px}
+.mi-rec{background:var(--card,#fff);border:1px solid var(--line,#E2E6EA);border-radius:12px;padding:14px 16px;margin-bottom:10px}
+.mi-rec header{display:flex;justify-content:space-between;gap:10px;align-items:flex-start;margin-bottom:6px}
+.mi-rec p{margin:6px 0;line-height:1.5}
+.mi-rec small{color:var(--muted,#6b7785)}
+.mi-rec-acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.mi-rec-dec{margin-top:10px;font-size:13px;color:var(--muted,#6b7785)}
